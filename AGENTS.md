@@ -159,6 +159,22 @@ Deliberate non-default settings. Keep them through updates. Changed after Intro 
 - **Side effect:** Files added outside Sonarr and Radarr appear only after Jellyfin's scheduled library scan, or a manual scan.
 - **Not yet verified:** The first new episode or movie to appear through the Sonarr/Radarr connection.
 
+## Subtitle Pre-Extraction (Changed 2026-12-08)
+Lowering the quality in Plezy on a 4K film with subtitles on failed with `tls: IO error: Error number -138` (a Windows timeout). On any transcode Plezy asks Jellyfin to burn in the selected embedded subtitle (`SubtitleMethod=Encode`; by design in Plezy, no setting). Before burning in, Jellyfin extracts every embedded subtitle stream, which reads the whole file over NFS: 18.3 GB took about 2 min 50 s at gigabit. Plezy abandons the first segment after 20 s. Once a file's subtitles are cached, the same transcode starts in seconds (Quick Sync, tone mapping and burn-in ran at about 5× real time). Separate subtitle files, such as Bazarr's, are sent as files and skip this.
+
+| Where | Change | Reason | Undo |
+|---|---|---|---|
+| `121` `jellyfin` | Official plugin **Subtitle Extract** `8.0.0.0` (`targetAbi 12.0.0.0`) in `/var/lib/jellyfin/plugins/Subtitle Extract_8.0.0.0/`, installed by hand from `repo.jellyfin.org`; zip MD5 `e3186613d48582deb73b687e8bbb2758` matches the official manifest | Extracts subtitles before anyone presses play | Delete that folder and the config below, restart Jellyfin; snapshot `subvol-121-disk-0@pre-subtitle-extract` |
+| `121` `jellyfin` | `ExtractionDuringLibraryScan` `true`, all libraries (`/var/lib/jellyfin/plugins/configurations/Jellyfin.Plugin.SubtitleExtract.xml`) | New Sonarr/Radarr imports are extracted when the import triggers a scan | Set `false` |
+| `121` `jellyfin` | Task **Extract Subtitles**: daily at 01:00, stops after 6 h (`/etc/jellyfin/ScheduledTasks/57c13bea-bcf2-2297-adf3-d1bcacabf4d7.js`; the plugin ships no trigger) | Works through the existing library over a few nights; files already cached are skipped | Delete the file and restart Jellyfin, or edit the trigger in Dashboard → Scheduled Tasks |
+
+- **Cost:** the backlog reads every file that has subtitles from start to finish over NFS, at about 400 GB an hour. Movies is 2.46 TB; TV-Shows was not measured. It overlaps *Extract Chapter Images* (02:00) and *Generate Trickplay Images* (03:00), which read the same disks.
+- **Cache:** `/var/lib/jellyfin/data/subtitles` on CT 121's root disk, 252 MB before the change (780 `.srt`, 49 `.ass`, 16 `.sup`). Jellyfin extracts image subtitles (PGS `.sup`, several MB each) along with text ones, so expect the cache to grow; CT 121 had 39 GB free.
+- **Restart:** Jellyfin was not restarted while two streams were playing. A one-off transient unit, `jellyfin-restart-when-idle` on `pve1` (`/root/jellyfin-restart-when-idle.sh`), waited for 10 minutes with no playback in Traefik's access log and no `ffmpeg` in CT 121, then restarted it at 21:00:00 the same day; it answered `200` 2 s later. The script can be reused for a later plugin install.
+- **Verified 2026-12-08 after the restart:** `meta.json` `"status": "Active"`, the DLL mapped in the Jellyfin process, the trigger file unchanged, and no `ERR` lines in the log.
+- **Logging:** Jellyfin logs at `Error` only (`/etc/jellyfin/logging.json`), so a successful plugin load leaves no log line. Check `"status": "Active"` in the plugin's `meta.json` instead.
+- **Not yet verified:** the first nightly run (a result file `/var/lib/jellyfin/data/ScheduledTasks/57c13bea-bcf2-2297-adf3-d1bcacabf4d7.js` appears after it), and a newly imported file transcoding straight away with subtitles on.
+
 ## NFS and Power Safety (Changed 2026-11-14)
 Two NFS-related outages led to these changes. On 2026-11-11 the host wedged: a lazy unmount of Drive and Vault on 2026-11-05 had left a kernel flush worker stuck for six days, and an 18 GB download then could not be written out; soft reboots hung and it needed the power button. On 2026-11-13 a power cut put the UPS on battery at 13:00; Unraid shut itself down at 13:07, but `pve1` kept running against its now-dead NFS mounts until the battery ran out at about 13:47.
 
