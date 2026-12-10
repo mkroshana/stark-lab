@@ -2,7 +2,7 @@
 
 The server is reached at `leads-mkssh.thejobhelpers.com` through Cloudflare. Before SSH
 connects, Cloudflare asks you to sign in with your email. Only approved emails get in. A
-sign-in lasts 24 hours.
+sign-in lasts a month.
 
 ## One-Time Setup
 
@@ -23,8 +23,9 @@ sign-in lasts 24 hours.
 ssh <your-username>@leads-mkssh.thejobhelpers.com
 ```
 
-The first time each day a browser tab opens. Enter your email, then the code Cloudflare
-emails you. SSH then continues with your usual password or key.
+The first time, and about once a month after that, a browser tab opens. Enter your email,
+then the code Cloudflare emails you, or use Google. SSH then continues with your usual
+password or key.
 
 VS Code Remote-SSH uses the same SSH config, so pick `leads-mkssh.thejobhelpers.com`
 from its host list.

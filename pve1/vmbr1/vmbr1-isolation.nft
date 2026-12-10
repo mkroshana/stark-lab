@@ -3,9 +3,13 @@
 # Installed at /etc/network/vmbr1-isolation.nft and loaded by the vmbr1
 # post-up hook in /etc/network/interfaces.d/vmbr1.
 #
+# Guests: CT 212 job-extractor 10.99.0.212, CT 213 thejobhelpers-vps 10.99.0.213.
+#
 # Every rule matches vmbr1 only, so vmbr0 traffic is never touched.
 # Guests on vmbr1 get the internet and nothing else: no LAN, no pve1,
-# no Tailscale CGNAT range, no IPv6.
+# no Tailscale CGNAT range, no IPv6, and not each other.
+# One way in: Traefik (CT 100) reaches CT 212's deploy hook through
+# pve1 port 9212.
 
 table inet vmbr1_iso
 delete table inet vmbr1_iso
@@ -37,12 +41,22 @@ table inet vmbr1_iso {
 		iifname "vmbr1" counter drop
 	}
 
+	# Traefik's job-extractor deploy-hook route points at pve1:9212.
+	chain prerouting {
+		type nat hook prerouting priority dstnat; policy accept;
+		iifname "vmbr0" ip saddr 10.10.10.100 ip daddr 10.10.10.31 tcp dport 9212 dnat ip to 10.99.0.212:9000
+	}
+
 	chain forward {
 		type filter hook forward priority filter - 5; policy accept;
 
-		# Inbound to guests: replies only.
+		# Inbound to guests: the deploy-hook pinhole, otherwise replies only.
+		iifname "vmbr0" oifname "vmbr1" ip saddr 10.10.10.100 ip daddr 10.99.0.212 tcp dport 9000 ct status dnat accept
 		oifname "vmbr1" ct state established,related accept
 		oifname "vmbr1" counter drop
+
+		# CT 212's replies on the pinhole.
+		iifname "vmbr1" oifname "vmbr0" ct status dnat ct state established accept
 
 		# Outbound from guests: public IPv4 via vmbr0 only.
 		iifname "vmbr1" meta nfproto ipv6 counter drop
@@ -54,5 +68,18 @@ table inet vmbr1_iso {
 	chain postrouting {
 		type nat hook postrouting priority srcnat; policy accept;
 		ip saddr 10.99.0.0/24 oifname "vmbr0" masquerade
+	}
+}
+
+# Guests on vmbr1 can't reach each other: frames between two vmbr1 ports
+# are dropped. Traffic to and from pve1 (the gateway) is not bridged
+# between ports, so it is unaffected.
+table bridge vmbr1_l2
+delete table bridge vmbr1_l2
+
+table bridge vmbr1_l2 {
+	chain forward {
+		type filter hook forward priority filter; policy accept;
+		meta ibrname "vmbr1" counter drop
 	}
 }

@@ -1,4 +1,4 @@
-# Isolated bridge for untrusted guests (CT 213 thejobhelpers-vps).
+# Isolated bridge for untrusted guests (CT 212 job-extractor, CT 213 thejobhelpers-vps).
 # Installed at /etc/network/interfaces.d/vmbr1. No physical port: guests
 # reach the internet only through NAT on pve1, filtered by
 # /etc/network/vmbr1-isolation.nft.
@@ -11,3 +11,4 @@ iface vmbr1 inet static
 	post-up /usr/sbin/sysctl -qw net.ipv6.conf.vmbr1.disable_ipv6=1
 	post-up /usr/sbin/nft -f /etc/network/vmbr1-isolation.nft
 	post-down /usr/sbin/nft delete table inet vmbr1_iso || true
+	post-down /usr/sbin/nft delete table bridge vmbr1_l2 || true
